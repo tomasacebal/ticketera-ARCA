@@ -1,8 +1,7 @@
-"""
-Servicios de impresion ESC/POS para tickets y comandas.
+"""Servicios de impresion ESC/POS para tickets.
 
 Incluye utilidades para formar comandos crudos compatibles con impresoras
-termicas, impresión de codigo QR (ARCA) y helpers para enviar a la impresora.
+termicas, impresion de codigo QR (ARCA) y helpers para enviar a la impresora.
 """
 
 import win32print
@@ -15,7 +14,7 @@ import base64
 import textwrap
 
 # ==============================================================================
-# --- LOGICA DE IMPRESIÓN ESC/POS EN PYTHON ---
+# --- LOGICA DE IMPRESION ESC/POS EN PYTHON ---
 # ==============================================================================
 
 # Constantes de Comandos ESC/POS
@@ -35,9 +34,16 @@ CMD_FONT_INVERSE_OFF = GS + 'B' + '\x00'
 
 
 def _wrap_text_block(text, width):
-    """
-    Devuelve una lista de lineas ajustadas al ancho indicado.
+    """Devuelve una lista de lineas ajustadas al ancho indicado.
+
     Rompe tambien palabras largas para evitar desbordes.
+
+    Args:
+        text (str): Texto a ajustar.
+        width (int): Ancho maximo de linea.
+
+    Returns:
+        list: Lista de strings con las lineas ajustadas.
     """
     if not text:
         return []
@@ -58,7 +64,15 @@ def _wrap_text_block(text, width):
     return lines
 
 def _safe_int(value, default=0):
-    """Convierte un valor a int sin romper si viene vacio o None."""
+    """Convierte un valor a int sin romper si viene vacio o None.
+
+    Args:
+        value (any): Valor a convertir.
+        default (int, optional): Valor por defecto si falla la conversion. Defaults to 0.
+
+    Returns:
+        int: Valor convertido o default.
+    """
     try:
         if isinstance(value, str) and not value.strip():
             return default
@@ -67,9 +81,22 @@ def _safe_int(value, default=0):
         return default
 
 def send_raw_to_printer(printer_name, raw_data_string):
-    """Envia un string de comandos crudos a una impresora especifica en Windows."""
+    """Envia un string de comandos crudos a una impresora especifica en Windows.
+
+    Args:
+        printer_name (str): Nombre de la impresora en Windows.
+        raw_data_string (str): Cadena de comandos ESC/POS.
+
+    Raises:
+        ImportError: Si pywin32 no esta instalado.
+        ValueError: Si no se provee nombre de impresora.
+        RuntimeError: Si falla la comunicacion con la impresora.
+
+    Returns:
+        bool: True si se envio correctamente.
+    """
     if not win32print:
-        raise ImportError("La libreria pywin32 no está instalada o no se pudo importar.")
+        raise ImportError("La libreria pywin32 no esta instalada o no se pudo importar.")
     if not printer_name:
         raise ValueError("No se ha configurado un nombre de impresora en config.json.")
     
@@ -92,15 +119,15 @@ def send_raw_to_printer(printer_name, raw_data_string):
         raise RuntimeError(f"No se pudo comunicar con la impresora '{printer_name}'")
 
 def build_qr_commands(qr_text: str) -> str:
-    """
-    Construye los comandos ESC/POS para generar un codigo QR segun la 
-    especificación de Epson (GS ( k functions 165, 167, 169, 180, 181).
-    
+    """Construye los comandos ESC/POS para generar un codigo QR.
+
+    Sigue la especificacion de Epson (GS ( k functions 165, 167, 169, 180, 181).
+
     Args:
-        qr_text: Cadena de texto a codificar en el QR
-        
+        qr_text (str): Cadena de texto a codificar en el QR.
+
     Returns:
-        String con los comandos ESC/POS para el QR
+        str: String con los comandos ESC/POS para el QR.
     """
     # Codificar el texto a bytes UTF-8
     qr_data_bytes = qr_text.encode("utf-8")
@@ -120,8 +147,8 @@ def build_qr_commands(qr_text: str) -> str:
     
     # Function 167: Set module size
     # GS ( k pL pH cn fn n
-    # pL=3, pH=0, cn=49(0x31), fn=67(0x43), n=tamaño (1-16, default=3)
-    # Usamos tamaño 4 para buena legibilidad
+    # pL=3, pH=0, cn=49(0x31), fn=67(0x43), n=tamano (1-16, default=3)
+    # Usamos tamano 4 para buena legibilidad
     commands.append(GS + "(k" + chr(3) + chr(0) + chr(0x31) + chr(0x43) + chr(4))
     
     # Function 169: Set error correction level
@@ -146,8 +173,15 @@ def build_qr_commands(qr_text: str) -> str:
     return "".join(commands)
 
 def generate_fiscal_ticket_commands(invoice_data, afip_response, max_width=48):
-    """
-    Genera el string de comandos para el ticket fiscal, incluyendo CAE y QR.
+    """Genera el string de comandos para el ticket fiscal, incluyendo CAE y QR.
+
+    Args:
+        invoice_data (dict): Datos de la solicitud de factura (request).
+        afip_response (dict): Respuesta completa de AFIP.
+        max_width (int, optional): Ancho del ticket en caracteres. Defaults to 48.
+
+    Returns:
+        str: Comandos ESC/POS listos para imprimir.
     """
     
     # --- Extraccion de Datos ---
@@ -259,14 +293,7 @@ def generate_fiscal_ticket_commands(invoice_data, afip_response, max_width=48):
     cmds.append(f"CAE N°: {cae}" + LF)
     cmds.append(f"Vto. CAE: {cae_vto}" + LF)
     cmds.append(separator)
-    
-    # 1. Datos del CAE en texto
-    # cmds.append(CMD_ALIGN_CENTER)
-    # cmds.append(f"CAE N°: {cae}" + LF)
-    # cmds.append(f"Fecha Vto. CAE: {cae_vto}" + LF)
-    # cmds.append(LF)
 
-    # 2. Preparacion de datos para el QR
     try:
         fecha_comprobante_fmt = (cbte_date or now).strftime("%Y-%m-%d")
         doc_tipo = det_resp.get('DocTipo') or det_req.get('DocTipo')
@@ -287,7 +314,6 @@ def generate_fiscal_ticket_commands(invoice_data, afip_response, max_width=48):
             'codAut': _safe_int(cae)
         }
 
-        # 3. Generacion del texto para el QR segun especificacion de AFIP
         json_data = json.dumps(qr_code_data, separators=(',', ':'))
         base64_data = base64.urlsafe_b64encode(json_data.encode('utf-8')).decode('utf-8')
         qr_code_text = 'https://www.afip.gob.ar/fe/qr/?p=' + base64_data
